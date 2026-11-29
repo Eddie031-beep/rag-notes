@@ -67,3 +67,44 @@ def test_completer_only_for_commands(tmp_path, monkeypatch):
 
     assert "/fuentes" in words("/fu")
     assert words("hola") == []
+
+
+def test_mid_stream_network_drop_shows_panel():
+    from rag.engine import Status, TextDelta
+
+    def drop(q):
+        yield Status("pensando")
+        yield TextDelta("Hola")
+        raise httpx2.RemoteProtocolError("peer closed connection")
+
+    c = _console()
+    assert cli.run_question("hola", _fake_chat(drop), c) is None
+    assert "No se pudo conectar con la API" in c.export_text()
+
+
+def test_markup_in_command_does_not_crash():
+    c = _console()
+    assert cli.handle_command("/[/x]", _fake_chat(), None, c) is True
+    assert "Comando desconocido: /[/x]" in c.export_text()
+
+
+def test_unique_prefix_runs_command():
+    c = _console()
+    cli.handle_command("/fuent", _fake_chat(), None, c)
+    out = c.export_text()
+    assert "Comando desconocido" not in out and "haz una pregunta primero" in out
+
+
+def test_slash_alone_shows_help_without_reset():
+    fake, c = _fake_chat(), _console()
+    cli.handle_command("/", fake, None, c)
+    out = c.export_text()
+    assert fake.resets == 0 and "Comandos:" in out and "Comando desconocido" not in out
+
+
+def test_limpiar_also_clears_scrollback():
+    import io
+    buf = io.StringIO()
+    c = Console(file=buf, force_terminal=True, width=80)
+    cli.handle_command("/limpiar", _fake_chat(), None, c)
+    assert "\x1b[3J" in buf.getvalue()

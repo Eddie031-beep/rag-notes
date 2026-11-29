@@ -46,6 +46,9 @@ una pregunta independiente y completa para buscar en las notas. Devuelve solo la
 Historial:
 {history}
 
+Fuentes numeradas de la última respuesta (si dice "la nota 2" o "el 5", se refiere a estas):
+{sources}
+
 Pregunta de seguimiento: {question}
 Pregunta independiente:"""
 
@@ -108,6 +111,13 @@ def cite_by_name(text: str, nodes: list[NodeWithScore]) -> str:
     return REPEATED_CITATION.sub(r"\1", CITATION.sub(repl, text))
 
 
+def _describe(i: int, node: NodeWithScore) -> str:
+    """'[2] Docker - Chuleta › Limpieza: Borrar contenedores parados…' para el condensado."""
+    hp = node.node.metadata.get("header_path", "/").strip("/").split("/")[-1]
+    snippet = " ".join(node.node.get_content().split())[:80]
+    return f"[{i}] {source_name(node)}{f' › {hp}' if hp else ''}: {snippet}…"
+
+
 def diversify(nodes: list[NodeWithScore], top_k: int, max_per_note: int) -> list[NodeWithScore]:
     """Los top_k mejores, con como mucho max_per_note fragmentos de una misma nota."""
     per_note: Counter[str] = Counter()
@@ -126,6 +136,7 @@ def diversify(nodes: list[NodeWithScore], top_k: int, max_per_note: int) -> list
 class NotesChat:
     history: list[MessageParam] = field(default_factory=list)
     max_turns: int = 4  # turnos previos que se envían a Claude
+    last_sources: list[NodeWithScore] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         # Lee ANTHROPIC_API_KEY del entorno (.env). Reintenta 429/5xx por su cuenta.
@@ -149,7 +160,8 @@ class NotesChat:
         if not self.history:
             return question
         hist = "\n".join(f"{m['role']}: {m['content']}" for m in self.history[-4:])
-        prompt = CONDENSE_PROMPT.format(history=hist, question=question)
+        sources = "\n".join(_describe(i, n) for i, n in enumerate(self.last_sources, 1)) or "(ninguna)"
+        prompt = CONDENSE_PROMPT.format(history=hist, sources=sources, question=question)
         response = self._create(
             [{"role": "user", "content": prompt}],
             effort=config.CONDENSE_EFFORT,
@@ -215,6 +227,7 @@ class NotesChat:
             {"role": "user", "content": question},
             {"role": "assistant", "content": cite_by_name(reply, nodes)},
         ]
+        self.last_sources = nodes  # para entender "la nota 2" en la siguiente pregunta
         yield Done(Answer(reply, nodes))
 
     def ask(self, question: str) -> Answer:
@@ -226,6 +239,7 @@ class NotesChat:
 
     def reset(self) -> None:
         self.history.clear()
+        self.last_sources = []
 
 
 def obsidian_link(source: str) -> str:

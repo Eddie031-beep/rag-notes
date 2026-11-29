@@ -122,3 +122,14 @@ def test_ask_stream_api_error_leaves_history(chat):
     with pytest.raises(anthropic.APIConnectionError):
         list(chat.ask_stream("algo"))
     assert chat.history == []
+
+
+def test_follow_up_sees_previous_sources_numbered(chat):
+    chat.client.streams.append(_stream("Usa prune [1]."))
+    first = chat.ask("¿Cómo limpio Docker?")
+    chat.client.replies.append(msg("end_turn", ("text", "Limpieza de Docker")))
+    chat.client.streams.append(_stream("Ok [1]."))
+    chat.ask("háblame de la nota 2")
+    condense_prompt = [kw for kind, kw in chat.client.calls if kind == "create"][-1]["messages"][0]["content"]
+    second_src = engine.source_name(first.sources[1])
+    assert f"[2] {second_src}" in condense_prompt

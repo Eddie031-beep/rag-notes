@@ -71,3 +71,37 @@ def test_fragment_invalid():
     c = _console()
     terminal.render_fragment(c, Answer("x", _sources(2)), "abc")
     assert "entre 1 y" in c.export_text()
+
+
+def test_fragment_with_brackets_in_source():
+    src = [NodeWithScore(node=TextNode(text="hola", metadata={"source": "pdfs/[/draft] x.pdf"}), score=.5)]
+    c = _console()
+    terminal.render_fragment(c, Answer("x", src), "1")
+    assert "[/draft] x.pdf" in c.export_text()
+
+
+class _FakeLive:
+    instances = []
+
+    def __init__(self, renderable, **kw):
+        self.kw, self.updates = kw, []
+        _FakeLive.instances.append(self)
+
+    def start(self):
+        pass
+
+    def stop(self):
+        pass
+
+    def update(self, renderable, refresh=False):
+        self.updates.append(refresh)
+
+
+def test_streaming_live_does_not_overflow_or_force_refresh(monkeypatch):
+    _FakeLive.instances.clear()
+    monkeypatch.setattr(terminal, "Live", _FakeLive)
+    events = iter([TextDelta("a"), TextDelta("b"), TextDelta("c"), Done(Answer("abc", []))])
+    terminal.render_answer(_console(), events)
+    live = _FakeLive.instances[0]
+    assert live.kw["vertical_overflow"] != "visible"   # evita copias repetidas en el scrollback
+    assert live.updates == [False, False, True]        # solo el texto final fuerza repintado

@@ -13,6 +13,7 @@ import os
 import sys
 
 import anthropic
+import httpx2
 from prompt_toolkit import PromptSession
 from prompt_toolkit.completion import Completer, Completion
 from prompt_toolkit.history import FileHistory
@@ -70,14 +71,29 @@ def welcome(console: Console) -> None:
     render_welcome(console, config.VAULT_NAME, list_notes(), config.CLAUDE_MODEL)
 
 
+def resolve(cmd: str) -> str:
+    """'/' -> '/ayuda'; '/reset' -> '/limpiar'; '/fuent' -> '/fuentes' si solo hay uno."""
+    if cmd == "/":
+        return "/ayuda"
+    if cmd == "/reset":
+        return "/limpiar"
+    if cmd in COMMANDS:
+        return cmd
+    matches = [c for c in COMMANDS if c.startswith(cmd)] if len(cmd) >= 3 else []
+    return matches[0] if len(matches) == 1 else cmd
+
+
 def handle_command(q: str, chat, last: Answer | None, console: Console) -> bool:
     """Ejecuta un /comando. Devuelve False si hay que salir."""
-    cmd, _, arg = q.partition(" ")
+    typed, _, arg = q.partition(" ")
     arg = arg.strip()
+    cmd = resolve(typed)
     if cmd == "/salir":
         return False
-    if cmd in ("/limpiar", "/reset"):
+    if cmd == "/limpiar":
         console.clear()
+        if console.is_terminal:
+            console.file.write("\x1b[3J")  # borra también el scrollback de la terminal
         chat.reset()
         welcome(console)
     elif cmd == "/notas":
@@ -91,7 +107,7 @@ def handle_command(q: str, chat, last: Answer | None, console: Console) -> bool:
             render_sources(console, last, verbose=True)
     else:
         if cmd != "/ayuda":
-            render_error(console, f"Comando desconocido: {cmd}")
+            render_error(console, f"Comando desconocido: {typed}")
         render_help(console)
     console.print()
     return True
@@ -111,7 +127,8 @@ def run_question(q: str, chat, console: Console) -> Answer | None:
     except anthropic.APIStatusError as e:
         render_error(console, f"Error de la API ({e.status_code}): {e.message}")
         return None
-    except anthropic.APIConnectionError:
+    except (anthropic.APIConnectionError, httpx2.TransportError, httpx2.StreamError):
+        # Una vez empezado el stream, el SDK deja pasar los errores de red de httpx2 sin envolver
         render_error(console, "No se pudo conectar con la API. Revisa tu conexión.")
         return None
     if answer is None:

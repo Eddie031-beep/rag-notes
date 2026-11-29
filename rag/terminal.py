@@ -47,15 +47,18 @@ def render_answer(console: Console, events: Iterator[Event]) -> Answer | None:
             status.stop()
             status = None
 
-    def show(content: str):
+    def show(content: str, final: bool = False):
         nonlocal live
         stop_spinner()
         if live is None:
+            # "ellipsis" mientras escribe: con "visible" una respuesta más alta que la
+            # terminal deja copias en el scrollback. Live.stop() pinta el texto completo.
             live = Live(_answer_view(content), console=console, refresh_per_second=12,
-                        vertical_overflow="visible")
+                        vertical_overflow="ellipsis")
             live.start()
         else:
-            live.update(_answer_view(content), refresh=True)
+            # Solo el texto final fuerza repintado; el resto lo pinta el hilo a 12 fps
+            live.update(_answer_view(content), refresh=final)
 
     try:
         for event in events:
@@ -71,7 +74,7 @@ def render_answer(console: Console, events: Iterator[Event]) -> Answer | None:
                 show(text)
             elif isinstance(event, Done):
                 answer = event.answer
-                show(answer.text)  # el texto final manda (rechazo, aviso de corte…)
+                show(answer.text, final=True)  # el texto final manda (rechazo, aviso de corte…)
     except KeyboardInterrupt:
         close = getattr(events, "close", None)
         if close:
@@ -127,10 +130,11 @@ def render_consulted_hint(console: Console, answer: Answer, used: set[int]) -> N
 
 def render_fragment(console: Console, answer: Answer, n: str) -> None:
     if not n.isdigit() or not 1 <= int(n) <= len(answer.sources):
-        console.print(f"Usa /fuentes N con N entre 1 y {len(answer.sources)}.")
+        console.print(Text(f"Usa /fuentes N con N entre 1 y {len(answer.sources)}."))
         return
     node = answer.sources[int(n) - 1]
-    title = f"[{n}] {node.node.metadata.get('source', '?')}  ({node.score or 0:.2f})"
+    # Text, no str: un nombre con corchetes se interpretaría como markup de rich
+    title = Text(f"[{n}] {node.node.metadata.get('source', '?')}  ({node.score or 0:.2f})")
     console.print(Panel(Markdown(node.node.get_content()), title=title, title_align="left",
                         border_style="blue"))
 
@@ -164,7 +168,7 @@ def render_welcome(console: Console, vault_name: str, notes: dict[str, int], mod
 
 
 def render_error(console: Console, message: str) -> None:
-    console.print(Panel(message, border_style="red", title="Error", title_align="left"))
+    console.print(Panel(Text(message), border_style="red", title="Error", title_align="left"))
 
 
 def render_help(console: Console) -> None:
