@@ -42,6 +42,15 @@ def get_index() -> VectorStoreIndex:
     return VectorStoreIndex.from_vector_store(store)
 
 
+def list_notes() -> dict[str, int]:
+    """Notas indexadas y cuántos fragmentos tiene cada una (no usa la API)."""
+    counts: dict[str, int] = {}
+    for m in _collection().get(include=["metadatas"])["metadatas"]:
+        if m and "source" in m:
+            counts[m["source"]] = counts.get(m["source"], 0) + 1
+    return dict(sorted(counts.items()))
+
+
 def _indexed_hashes(col: chromadb.Collection) -> dict[str, str]:
     data = col.get(include=["metadatas"])
     return {m["source"]: m.get("file_hash", "") for m in data["metadatas"] if m and "source" in m}

@@ -44,7 +44,7 @@ python ingest.py --rebuild    # wipe and re-index
 python chat.py                # ask questions
 ```
 
-Inside the chat: `/fuentes` shows the chunks used, `/fuentes N` shows chunk N in full, `/reset` clears history, `/ayuda` lists commands, `/salir` exits.
+Inside the chat: `/fuentes` shows the chunks used, `/fuentes N` shows chunk N in full, `/notas` lists every indexed note, `/reset` clears history, `/ayuda` lists commands, `/salir` exits.
 
 ## Structure
 

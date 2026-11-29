@@ -2,6 +2,7 @@
 
 Comandos:  /fuentes     muestra los fragmentos usados en la última respuesta
            /fuentes N   muestra entero el fragmento N
+           /notas       lista todas las notas indexadas
            /reset       olvida el historial de la conversación
            /ayuda       muestra los comandos
            /salir       terminar
@@ -13,6 +14,7 @@ import anthropic
 
 import config
 from rag.engine import NotesChat, obsidian_link
+from rag.index import list_notes
 
 
 def print_sources(answer, verbose: bool = False) -> None:
@@ -35,6 +37,7 @@ def print_sources(answer, verbose: bool = False) -> None:
 HELP = """Comandos:
   /fuentes     fragmentos usados en la última respuesta
   /fuentes N   fragmento N entero
+  /notas       todas las notas indexadas
   /reset       olvidar el historial
   /ayuda       esta ayuda
   /salir       terminar
@@ -50,6 +53,21 @@ def print_fragment(answer, arg: str) -> None:
     print(n.node.get_content())
 
 
+def print_notes() -> None:
+    notes = list_notes()
+    if not notes:
+        print("No hay notas indexadas. Ejecuta: python ingest.py")
+        return
+    print(f"{len(notes)} notas indexadas ({sum(notes.values())} fragmentos):")
+    folder = None
+    for src, chunks in notes.items():
+        parent, _, name = src.rpartition("/")
+        if parent != folder:
+            folder = parent
+            print(f"\n  {parent or '(raíz)'}/")
+        print(f"    {name}  ({chunks})")
+
+
 def handle_command(q: str, chat: NotesChat, last) -> bool:
     """Ejecuta un /comando. Devuelve False si hay que salir."""
     cmd, _, arg = q.partition(" ")
@@ -59,6 +77,8 @@ def handle_command(q: str, chat: NotesChat, last) -> bool:
     if cmd == "/reset":
         chat.reset()
         print("Historial borrado.")
+    elif cmd == "/notas":
+        print_notes()
     elif cmd == "/fuentes":
         if not last or not last.sources:
             print("Todavía no hay fuentes: haz una pregunta primero.")

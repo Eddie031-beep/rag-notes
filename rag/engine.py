@@ -20,6 +20,11 @@ from rag.index import get_index
 SYSTEM_PROMPT = """Eres el asistente personal de conocimiento del usuario. Respondes \
 ÚNICAMENTE con la información de los fragmentos de sus notas que se te entregan.
 
+Cada mensaje del usuario trae los fragmentos dentro de <fragmentos>. Si su mensaje es \
+corto o depende de la conversación ("1", "sí", "el de Docker"), puede venir también \
+<interpretacion>: lo que significa según el historial. Úsala para entenderlo y responde \
+directamente, sin mencionar las etiquetas ni decir que no entiendes el mensaje.
+
 Reglas:
 - Cita cada afirmación con el número de la fuente entre corchetes, ej. [1] o [2][3].
 - Si los fragmentos no contienen la respuesta, dilo claramente ("No encontré eso en \
@@ -30,6 +35,8 @@ completes con conocimiento general.
 anteriores del historial las fuentes aparecen por nombre de nota, ej. [Docker - Chuleta]. \
 Que una nota citada antes no esté entre los fragmentos actuales no significa que aquella \
 respuesta estuviera mal: no la corrijas por eso.
+- Solo ves algunos fragmentos, no toda la bóveda. Si te preguntan qué contiene en \
+general, dilo y sugiere el comando /notas, que lista todas las notas indexadas.
 - Responde en el idioma de la pregunta, de forma directa y concisa."""
 
 CONDENSE_PROMPT = """Dado el historial y una pregunta de seguimiento, reescríbela como \
@@ -144,11 +151,14 @@ class NotesChat:
             f"[{i}] (fuente: {n.node.metadata.get('source')})\n{n.node.get_content()}"
             for i, n in enumerate(nodes, 1)
         )
+        # La pregunta reescrita no solo sirve para buscar: Claude también la necesita
+        # para entender respuestas cortas como "1" o "el de Docker".
+        meaning = f"\n\n<interpretacion>{query}</interpretacion>" if query != question else ""
         messages: list[MessageParam] = [
             *self.history[-self.max_turns * 2 :],
             {
                 "role": "user",
-                "content": f"Fragmentos de mis notas:\n\n{context}\n\n---\nPregunta: {question}",
+                "content": f"<fragmentos>\n{context}\n</fragmentos>{meaning}\n\n{question}",
             },
         ]
         response = self._create(
