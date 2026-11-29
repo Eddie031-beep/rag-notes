@@ -7,6 +7,8 @@ Comandos:  /fuentes  muestra los fragmentos usados en la última respuesta
 import os
 import sys
 
+import anthropic
+
 import config
 from rag.engine import NotesChat, obsidian_link
 
@@ -56,7 +58,21 @@ def main() -> None:
             print()
             continue
 
-        last = chat.ask(q)
+        try:
+            last = chat.ask(q)
+        except anthropic.AuthenticationError:
+            sys.exit("ANTHROPIC_API_KEY no es válida (revisa .env)")
+        except anthropic.NotFoundError:
+            sys.exit(f"El modelo '{config.CLAUDE_MODEL}' no existe (revisa CLAUDE_MODEL en .env)")
+        except anthropic.RateLimitError:
+            print("\nLímite de peticiones alcanzado. Espera un momento y vuelve a preguntar.\n")
+            continue
+        except anthropic.APIStatusError as e:
+            print(f"\nError de la API ({e.status_code}): {e.message}\n")
+            continue
+        except anthropic.APIConnectionError:
+            print("\nNo se pudo conectar con la API. Revisa tu conexión.\n")
+            continue
         print(f"\nIA › {last.text}")
         if last.sources:
             print_sources(last)

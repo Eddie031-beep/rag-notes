@@ -2,7 +2,7 @@
 
 A chatbot that answers from **your own material** (Obsidian vault, notes, PDFs) instead of giving generic answers, with sources for every claim.
 
-**Stack:** Python · LlamaIndex · ChromaDB · Claude · FastEmbed (local, free embeddings)
+**Stack:** Python · LlamaIndex (retrieval) · ChromaDB · Claude Haiku 5.5 via the official `anthropic` SDK · FastEmbed (local, free embeddings)
 
 ## How it works
 
@@ -55,6 +55,8 @@ Inside the chat: `/fuentes` shows the chunks used, `/reset` clears history, `/sa
 - Answers miss things → raise `TOP_K` or lower `MIN_SCORE`.
 - Answers pull irrelevant notes → raise `MIN_SCORE`.
 - Better quality, slower: `EMBED_MODEL=intfloat/multilingual-e5-large` (then `--rebuild`).
+- Answers too shallow → `ANSWER_EFFORT=high` (more reasoning, more tokens). Default `medium`.
+- Claude Haiku 5.5 rejects `temperature` / `top_p` / `top_k`; steer it with the prompt and `effort` instead.
 
 ## Next steps
 
