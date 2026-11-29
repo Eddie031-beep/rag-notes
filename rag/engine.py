@@ -6,6 +6,7 @@ van por el SDK oficial `anthropic`, que expone lo propio de Claude Haiku 5.5:
 """
 import re
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from urllib.parse import quote
 
@@ -54,12 +55,31 @@ ANSWER_MAX_TOKENS = 16000
 
 REFUSAL_TEXT = "Claude no ha querido responder a esta pregunta. Prueba a reformularla."
 TRUNCATED_NOTE = "\n\n(Respuesta cortada: se alcanzó el límite de tokens.)"
+NO_RESULTS_TEXT = "No encontré nada relevante en tus notas sobre eso."
 
 
 @dataclass
 class Answer:
     text: str
     sources: list[NodeWithScore]
+
+
+@dataclass
+class Status:
+    step: str  # "buscando" | "pensando"
+
+
+@dataclass
+class TextDelta:
+    text: str
+
+
+@dataclass
+class Done:
+    answer: Answer
+
+
+Event = Status | TextDelta | Done
 
 
 def _text_of(response: Message) -> str:
@@ -139,13 +159,18 @@ class NotesChat:
             return question  # rechazo o corte: buscar con la pregunta original
         return _text_of(response) or question
 
-    def ask(self, question: str) -> Answer:
+    def ask_stream(self, question: str) -> Iterator[Event]:
+        """Responde en streaming: Status("buscando"), Status("pensando"), TextDelta...
+        y al final Done(Answer). El historial solo se actualiza si el stream termina:
+        cerrar el generador (Ctrl+C) o un error a mitad no dejan rastro."""
+        yield Status("buscando")
         query = self._standalone(question)
         nodes = self.filter.postprocess_nodes(self.retriever.retrieve(query))
         nodes = diversify(nodes, config.TOP_K, config.MAX_PER_NOTE)
 
         if not nodes:
-            return Answer("No encontré nada relevante en tus notas sobre eso.", [])
+            yield Done(Answer(NO_RESULTS_TEXT, []))
+            return
 
         context = "\n\n".join(
             f"[{i}] (fuente: {n.node.metadata.get('source')})\n{n.node.get_content()}"
@@ -161,16 +186,24 @@ class NotesChat:
                 "content": f"<fragmentos>\n{context}\n</fragmentos>{meaning}\n\n{question}",
             },
         ]
-        response = self._create(
-            messages,
-            effort=config.ANSWER_EFFORT,
+
+        yield Status("pensando")
+        # Sin temperature/top_p/top_k: Claude Haiku 5.5 devuelve 400 si se envían.
+        with self.client.messages.stream(
+            model=config.CLAUDE_MODEL,
             max_tokens=ANSWER_MAX_TOKENS,
+            output_config={"effort": config.ANSWER_EFFORT},
             system=SYSTEM_PROMPT,
-        )
+            messages=messages,
+        ) as stream:
+            for text in stream.text_stream:
+                yield TextDelta(text)
+            response = stream.get_final_message()
 
         if response.stop_reason == "refusal":
             # Haiku 5.5 no tiene fallback en servidor: no se guarda en el historial.
-            return Answer(REFUSAL_TEXT, nodes)
+            yield Done(Answer(REFUSAL_TEXT, nodes))
+            return
 
         reply = _text_of(response)
         if response.stop_reason == "max_tokens":
@@ -182,7 +215,14 @@ class NotesChat:
             {"role": "user", "content": question},
             {"role": "assistant", "content": cite_by_name(reply, nodes)},
         ]
-        return Answer(reply, nodes)
+        yield Done(Answer(reply, nodes))
+
+    def ask(self, question: str) -> Answer:
+        """Versión sin streaming: consume ask_stream y devuelve la respuesta final."""
+        for event in self.ask_stream(question):
+            if isinstance(event, Done):
+                return event.answer
+        raise RuntimeError("ask_stream terminó sin Done")
 
     def reset(self) -> None:
         self.history.clear()
