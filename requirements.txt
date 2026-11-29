@@ -1,6 +1,7 @@
 llama-index-core>=0.14
 anthropic>=2.14
 rich>=15.0
+prompt_toolkit>=3.0.53
 llama-index-vector-stores-chroma>=0.6
 chromadb>=1.5
 fastembed>=0.7
