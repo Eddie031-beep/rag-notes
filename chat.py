@@ -1,8 +1,10 @@
 """Chat por terminal con tus notas.
 
-Comandos:  /fuentes  muestra los fragmentos usados en la última respuesta
-           /reset    olvida el historial de la conversación
-           /salir    termina
+Comandos:  /fuentes     muestra los fragmentos usados en la última respuesta
+           /fuentes N   muestra entero el fragmento N
+           /reset       olvida el historial de la conversación
+           /ayuda       muestra los comandos
+           /salir       terminar
 """
 import os
 import sys
@@ -30,13 +32,56 @@ def print_sources(answer, verbose: bool = False) -> None:
             print(f"      “{snippet}…”")
 
 
+HELP = """Comandos:
+  /fuentes     fragmentos usados en la última respuesta
+  /fuentes N   fragmento N entero
+  /reset       olvidar el historial
+  /ayuda       esta ayuda
+  /salir       terminar
+Cualquier otro texto es una pregunta sobre tus notas."""
+
+
+def print_fragment(answer, arg: str) -> None:
+    if not arg.isdigit() or not 1 <= int(arg) <= len(answer.sources):
+        print(f"Usa /fuentes N con N entre 1 y {len(answer.sources)}.")
+        return
+    n = answer.sources[int(arg) - 1]
+    print(f"\n[{arg}] {n.node.metadata.get('source', '?')}  (score {n.score:.2f})\n")
+    print(n.node.get_content())
+
+
+def handle_command(q: str, chat: NotesChat, last) -> bool:
+    """Ejecuta un /comando. Devuelve False si hay que salir."""
+    cmd, _, arg = q.partition(" ")
+    arg = arg.strip()
+    if cmd == "/salir":
+        return False
+    if cmd == "/reset":
+        chat.reset()
+        print("Historial borrado.")
+    elif cmd == "/fuentes":
+        if not last or not last.sources:
+            print("Todavía no hay fuentes: haz una pregunta primero.")
+        elif arg:
+            print_fragment(last, arg)
+        else:
+            print_sources(last, verbose=True)
+    else:
+        # /ayuda o un comando desconocido: no se envía a Claude
+        if cmd != "/ayuda":
+            print(f"Comando desconocido: {cmd}")
+        print(HELP)
+    print()
+    return True
+
+
 def main() -> None:
     if not os.getenv("ANTHROPIC_API_KEY"):
         sys.exit("Falta ANTHROPIC_API_KEY (ponla en .env)")
 
     chat = NotesChat()
     print(f"Chat con tu bóveda '{config.VAULT_NAME}' · modelo {config.CLAUDE_MODEL}")
-    print("Escribe tu pregunta (/fuentes, /reset, /salir)\n")
+    print("Escribe tu pregunta (/ayuda para ver los comandos)\n")
 
     last = None
     while True:
@@ -46,16 +91,9 @@ def main() -> None:
             break
         if not q:
             continue
-        if q == "/salir":
-            break
-        if q == "/reset":
-            chat.reset()
-            print("Historial borrado.\n")
-            continue
-        if q == "/fuentes":
-            if last:
-                print_sources(last, verbose=True)
-            print()
+        if q.startswith("/"):
+            if not handle_command(q, chat, last):
+                break
             continue
 
         try:

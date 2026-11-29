@@ -15,6 +15,7 @@ import config
 FRONTMATTER = re.compile(r"^---\s*\n(.*?)\n---\s*\n", re.DOTALL)
 WIKILINK = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]")
 INLINE_TAG = re.compile(r"(?<!\S)#([\w/-]+)")
+H1 = re.compile(r"#\s")
 
 
 def iter_files(root: Path) -> Iterator[Path]:
@@ -71,7 +72,11 @@ def load_file(path: Path, root: Path) -> list[Document]:
         base |= {"tags": ", ".join(tags), "links": ", ".join(links)}
     else:
         text = raw
-    if not text.strip():
+    text = text.strip()
+    if not text:
         return []
-    # El título va dentro del texto: mejora mucho la recuperación en notas cortas
-    return [Document(text=f"# {path.stem}\n\n{text}", metadata=base)]
+    # El título va dentro del texto: mejora mucho la recuperación en notas cortas.
+    # Si la nota ya empieza con su propio "# Título" no se duplica.
+    if not H1.match(text):
+        text = f"# {path.stem}\n\n{text}"
+    return [Document(text=text, metadata=base)]

@@ -44,7 +44,7 @@ python ingest.py --rebuild    # wipe and re-index
 python chat.py                # ask questions
 ```
 
-Inside the chat: `/fuentes` shows the chunks used, `/reset` clears history, `/salir` exits.
+Inside the chat: `/fuentes` shows the chunks used, `/fuentes N` shows chunk N in full, `/reset` clears history, `/ayuda` lists commands, `/salir` exits.
 
 ## Structure
 
@@ -61,6 +61,7 @@ Inside the chat: `/fuentes` shows the chunks used, `/reset` clears history, `/sa
 
 - Answers miss things → raise `TOP_K` or lower `MIN_SCORE`.
 - Answers pull irrelevant notes → raise `MIN_SCORE`.
+- Broad questions only see one note → lower `MAX_PER_NOTE` (max chunks per note in the top-k, default 3).
 - Better quality, slower: `EMBED_MODEL=intfloat/multilingual-e5-large` (then `--rebuild`).
 - Answers too shallow → `ANSWER_EFFORT=high` (more reasoning, more tokens). Default `medium`.
 - Claude Haiku 5.5 rejects `temperature` / `top_p` / `top_k`; steer it with the prompt and `effort` instead.

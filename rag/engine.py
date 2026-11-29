@@ -4,6 +4,8 @@ LlamaIndex se usa solo para recuperar (ChromaDB + embeddings). Las llamadas a Cl
 van por el SDK oficial `anthropic`, que expone lo propio de Claude Haiku 5.5:
 `effort`, thinking adaptativo y `stop_reason` (incluido "refusal").
 """
+import re
+from collections import Counter
 from dataclasses import dataclass, field
 from urllib.parse import quote
 
@@ -24,6 +26,10 @@ Reglas:
 tus notas") y, si sirve, menciona qué temas relacionados sí aparecen. No inventes ni \
 completes con conocimiento general.
 - Si las notas se contradicen, señálalo y cita ambas.
+- La numeración [n] vale solo para los fragmentos del mensaje actual. En tus respuestas \
+anteriores del historial las fuentes aparecen por nombre de nota, ej. [Docker - Chuleta]. \
+Que una nota citada antes no esté entre los fragmentos actuales no significa que aquella \
+respuesta estuviera mal: no la corrijas por eso.
 - Responde en el idioma de la pregunta, de forma directa y concisa."""
 
 CONDENSE_PROMPT = """Dado el historial y una pregunta de seguimiento, reescríbela como \
@@ -54,6 +60,41 @@ def _text_of(response: Message) -> str:
     return "".join(b.text for b in response.content if b.type == "text").strip()
 
 
+CITATION = re.compile(r"\[(\d+)\]")
+REPEATED_CITATION = re.compile(r"(\[[^\[\]]+\])(?:\1)+")
+
+
+def source_name(node: NodeWithScore) -> str:
+    meta = node.node.metadata
+    page = f" p.{meta['page']}" if "page" in meta else ""
+    return f"{meta.get('title') or meta.get('source', '?')}{page}"
+
+
+def cite_by_name(text: str, nodes: list[NodeWithScore]) -> str:
+    """'[2][3]' -> '[Docker - Chuleta]'. Los números solo valen dentro de un turno;
+    en el historial se guardan nombres para que Claude no los confunda con los nuevos."""
+
+    def repl(m: re.Match) -> str:
+        i = int(m.group(1))
+        return f"[{source_name(nodes[i - 1])}]" if 1 <= i <= len(nodes) else m.group(0)
+
+    return REPEATED_CITATION.sub(r"\1", CITATION.sub(repl, text))
+
+
+def diversify(nodes: list[NodeWithScore], top_k: int, max_per_note: int) -> list[NodeWithScore]:
+    """Los top_k mejores, con como mucho max_per_note fragmentos de una misma nota."""
+    per_note: Counter[str] = Counter()
+    picked = []
+    for n in sorted(nodes, key=lambda n: n.score or 0.0, reverse=True):
+        src = n.node.metadata.get("source", "?")
+        if per_note[src] < max_per_note:
+            per_note[src] += 1
+            picked.append(n)
+        if len(picked) == top_k:
+            break
+    return picked
+
+
 @dataclass
 class NotesChat:
     history: list[MessageParam] = field(default_factory=list)
@@ -62,7 +103,8 @@ class NotesChat:
     def __post_init__(self) -> None:
         # Lee ANTHROPIC_API_KEY del entorno (.env). Reintenta 429/5xx por su cuenta.
         self.client = anthropic.Anthropic()
-        self.retriever = get_index().as_retriever(similarity_top_k=config.TOP_K)
+        # Se piden candidatos de más para poder limitar fragmentos por nota
+        self.retriever = get_index().as_retriever(similarity_top_k=config.TOP_K * 3)
         self.filter = SimilarityPostprocessor(similarity_cutoff=config.MIN_SCORE)
 
     def _create(self, messages: list[MessageParam], effort: str, max_tokens: int, **kw) -> Message:
@@ -93,6 +135,7 @@ class NotesChat:
     def ask(self, question: str) -> Answer:
         query = self._standalone(question)
         nodes = self.filter.postprocess_nodes(self.retriever.retrieve(query))
+        nodes = diversify(nodes, config.TOP_K, config.MAX_PER_NOTE)
 
         if not nodes:
             return Answer("No encontré nada relevante en tus notas sobre eso.", [])
@@ -123,10 +166,11 @@ class NotesChat:
         if response.stop_reason == "max_tokens":
             reply += TRUNCATED_NOTE
 
-        # En el historial guardamos la pregunta "limpia", no los fragmentos (ahorra tokens)
+        # En el historial guardamos la pregunta "limpia", no los fragmentos (ahorra tokens),
+        # y la respuesta con las citas por nombre de nota en vez de por número.
         self.history += [
             {"role": "user", "content": question},
-            {"role": "assistant", "content": reply},
+            {"role": "assistant", "content": cite_by_name(reply, nodes)},
         ]
         return Answer(reply, nodes)
 

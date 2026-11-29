@@ -6,6 +6,7 @@ Cada chunk guarda la ruta del archivo y el hash de su contenido. Al re-ingerir:
   - archivo eliminado      -> se borran sus chunks
   - archivo sin cambios    -> se salta (no se recalculan embeddings)
 """
+import re
 from pathlib import Path
 
 import chromadb
@@ -18,6 +19,12 @@ from rag.embeddings import FastEmbedEmbedding
 from rag.loader import file_hash, iter_files, load_file
 
 HIDDEN_KEYS = ["file_hash", "links"]  # no aportan a la semántica
+HEADING_LINE = re.compile(r"^[ \t]*#{1,6}[ \t].*$", re.MULTILINE)
+
+
+def _has_body(text: str) -> bool:
+    """True si el fragmento tiene algo más que líneas de encabezado."""
+    return bool(HEADING_LINE.sub("", text).strip())
 
 
 def setup_embeddings() -> None:
@@ -84,7 +91,12 @@ def sync(root: Path = config.VAULT_PATH, rebuild: bool = False) -> dict[str, int
     nodes = SentenceSplitter(
         chunk_size=config.CHUNK_SIZE, chunk_overlap=config.CHUNK_OVERLAP
     ).get_nodes_from_documents(md_nodes, show_progress=True)
+    # Fuera los fragmentos que solo tienen un encabezado: no aportan contenido y
+    # ocupan puestos del TOP_K. El encabezado no se pierde: va en header_path.
+    nodes = [n for n in nodes if _has_body(n.get_content())]
     stats["chunks"] = len(nodes)
+    if not nodes:
+        return stats
 
     # 4) Embeddings + guardado en Chroma
     store = ChromaVectorStore(chroma_collection=col)

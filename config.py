@@ -28,6 +28,7 @@ CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", "512"))
 CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "64"))
 TOP_K = int(os.getenv("TOP_K", "6"))
 MIN_SCORE = float(os.getenv("MIN_SCORE", "0.30"))  # descarta fragmentos poco relevantes
+MAX_PER_NOTE = int(os.getenv("MAX_PER_NOTE", "3"))  # deja sitio a otras notas en el TOP_K
 
 SUPPORTED_EXTS = {".md", ".txt", ".pdf"}
 IGNORED_DIRS = {".obsidian", ".trash", ".git", "node_modules"}
