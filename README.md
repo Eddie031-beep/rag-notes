@@ -57,7 +57,7 @@ Inside the chat the answer streams in as Markdown, with a spinner while it searc
 | `/ayuda` | list commands |
 | `/salir` · Ctrl+D | exit |
 | Ctrl+C | stop the current answer (the chat keeps running) |
-| ↑ ↓ · Tab | question history (kept in `.chat_history`) · complete `/commands` |
+| ↑ ↓ · Tab | question history (kept in `.chat_history` next to `chat.py`) · complete `/commands` |
 
 ## Development
 

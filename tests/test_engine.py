@@ -1,3 +1,7 @@
+import signal
+import threading
+import time
+
 import anthropic
 import httpx2
 import pytest
@@ -104,6 +108,14 @@ def test_ask_stream_refusal_after_partial_text(chat):
     assert chat.history == []
 
 
+def _eventually(cond, seconds=3.0):
+    """El stream se lee en un hilo: se cierra poco después, no en el mismo instante."""
+    deadline = time.monotonic() + seconds
+    while not cond() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    return cond()
+
+
 def test_ask_stream_closed_early_leaves_history(chat):
     stream = FakeStream(["Usa ", "prune"], final=msg("end_turn", ("text", "Usa prune")))
     chat.client.streams.append(stream)
@@ -112,7 +124,23 @@ def test_ask_stream_closed_early_leaves_history(chat):
         if isinstance(ev, TextDelta):
             break
     gen.close()
-    assert stream.closed is True
+    assert _eventually(lambda: stream.closed)
+    assert chat.history == []
+
+
+def test_ctrl_c_arrives_while_api_is_silent(chat):
+    # En Windows, Ctrl+C no llega mientras el hilo principal está bloqueado leyendo
+    # el socket: tardaba hasta el siguiente dato de la API. Debe llegar al momento.
+    gate = threading.Event()
+    stream = FakeStream(["Hola"], final=msg("end_turn", ("text", "Hola")), gate=gate)
+    chat.client.streams.append(stream)
+    threading.Timer(0.3, signal.raise_signal, args=(signal.SIGINT,)).start()
+    t0 = time.monotonic()
+    with pytest.raises(KeyboardInterrupt):
+        list(chat.ask_stream("¿Cómo limpio Docker?"))
+    assert time.monotonic() - t0 < 1.0
+    gate.set()
+    assert _eventually(lambda: stream.closed)  # el hilo cierra el stream al despertar
     assert chat.history == []
 
 

@@ -60,35 +60,43 @@ def render_answer(console: Console, events: Iterator[Event]) -> Answer | None:
             # Solo el texto final fuerza repintado; el resto lo pinta el hilo a 12 fps
             live.update(_answer_view(content), refresh=final)
 
+    def stop_live():
+        nonlocal live
+        if live is not None:
+            current, live = live, None
+            current.stop()
+
     try:
-        for event in events:
-            if isinstance(event, Status):
-                label = STATUS_LABELS.get(event.step, event.step)
-                if status is None:
-                    status = console.status(label, spinner="dots")
-                    status.start()
-                else:
-                    status.update(label)
-            elif isinstance(event, TextDelta):
-                text += event.text
-                show(text)
-            elif isinstance(event, Done):
-                answer = event.answer
-                show(answer.text, final=True)  # el texto final manda (rechazo, aviso de corte…)
+        try:
+            for event in events:
+                if isinstance(event, Status):
+                    label = STATUS_LABELS.get(event.step, event.step)
+                    if status is None:
+                        status = console.status(label, spinner="dots")
+                        status.start()
+                    else:
+                        status.update(label)
+                elif isinstance(event, TextDelta):
+                    text += event.text
+                    show(text)
+                elif isinstance(event, Done):
+                    answer = event.answer
+                    show(answer.text, final=True)  # el texto final manda (rechazo, aviso de corte…)
+        finally:
+            stop_spinner()
+            stop_live()
     except KeyboardInterrupt:
+        # Puede llegar en cualquier punto, también dentro de los stop() de arriba
         close = getattr(events, "close", None)
         if close:
             close()  # cierra el stream HTTP y no toca el historial
         stop_spinner()
-        if live is not None:
-            live.stop()
-            live = None
+        stop_live()
+        console.show_cursor(True)  # por si Live se cortó antes de devolver el cursor
+        if answer is not None:
+            return answer  # ya llegó Done: el turno está guardado, no es una respuesta cortada
         console.print(Text("(respuesta cortada)", style="dim"))
         return None
-    finally:
-        stop_spinner()
-        if live is not None:
-            live.stop()
     return answer
 
 

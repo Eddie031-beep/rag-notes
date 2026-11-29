@@ -44,6 +44,32 @@ def test_render_interrupt_before_text():
     assert inspect.getgeneratorstate(g) == "GEN_CLOSED"
 
 
+def test_render_interrupt_after_done_returns_answer():
+    # Ctrl+C justo después de Done: el turno ya está guardado, no es una respuesta cortada
+    ans = Answer("Usa prune [1].", _sources(1))
+
+    def gen():
+        yield TextDelta("Usa prune [1].")
+        yield Done(ans)
+        raise KeyboardInterrupt
+
+    c = _console()
+    assert terminal.render_answer(c, gen()) is ans
+    assert "(respuesta cortada)" not in c.export_text()
+
+
+def test_render_interrupt_while_stopping_live(monkeypatch):
+    class StopInterrupted(_FakeLive):
+        def stop(self):
+            if not getattr(self, "interrupted", False):
+                self.interrupted = True
+                raise KeyboardInterrupt
+
+    monkeypatch.setattr(terminal, "Live", StopInterrupted)
+    ans = Answer("abc", [])
+    assert terminal.render_answer(_console(), iter([TextDelta("abc"), Done(ans)])) is ans
+
+
 def test_render_long_answer_not_cropped():
     long = "\n\n".join(f"línea {i}" for i in range(40))
     c = _console(height=10)

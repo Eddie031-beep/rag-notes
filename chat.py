@@ -11,6 +11,7 @@ Atajos:    ↑↓ historial · Tab completa /comandos · Ctrl+L limpiar
 """
 import os
 import sys
+from pathlib import Path
 
 import anthropic
 import httpx2
@@ -37,7 +38,8 @@ from rag.terminal import (
 )
 
 COMMANDS = ["/fuentes", "/notas", "/limpiar", "/ayuda", "/salir"]
-HISTORY_FILE = ".chat_history"
+# Junto a chat.py, no en la carpeta desde la que se lanza: así el historial es siempre el mismo
+HISTORY_FILE = Path(__file__).resolve().parent / ".chat_history"
 
 
 class CommandCompleter(Completer):
@@ -52,7 +54,7 @@ class CommandCompleter(Completer):
                 yield Completion(cmd, start_position=-len(text))
 
 
-def make_session() -> PromptSession:
+def make_session(history_file: Path = HISTORY_FILE) -> PromptSession:
     keys = KeyBindings()
 
     @keys.add("c-l")
@@ -60,7 +62,7 @@ def make_session() -> PromptSession:
         event.app.exit(result="/limpiar")
 
     return PromptSession(
-        history=FileHistory(HISTORY_FILE),
+        history=FileHistory(history_file),
         completer=CommandCompleter(),
         key_bindings=keys,
         bottom_toolbar="↑↓ historial · Tab completa /comandos · Ctrl+L limpiar",
@@ -135,11 +137,29 @@ def run_question(q: str, chat, console: Console) -> Answer | None:
         return None
     # Debajo de la respuesta solo las fuentes citadas; /fuentes muestra todas
     used = cited(answer)
-    console.print()
-    if used:
-        render_sources(console, answer, only=used)
-    render_consulted_hint(console, answer, used)
+    try:
+        console.print()
+        if used:
+            render_sources(console, answer, only=used)
+        render_consulted_hint(console, answer, used)
+    except KeyboardInterrupt:
+        pass  # Ctrl+C mientras se pintan las fuentes: la respuesta ya está guardada
     return answer
+
+
+def dispatch(q: str, chat, last: Answer | None, console: Console) -> tuple[bool, Answer | None]:
+    """Atiende una línea: /comando o pregunta. Devuelve (seguir, última respuesta).
+    Un Ctrl+C a mitad (ej. pintando /notas) solo interrumpe esa línea, no cierra el chat."""
+    try:
+        if q.startswith("/"):
+            return handle_command(q, chat, last, console), last
+        console.print()
+        answer = run_question(q, chat, console)
+        console.print()
+        return True, answer if answer is not None else last
+    except KeyboardInterrupt:
+        console.print(Text("(interrumpido)", style="dim"))
+        return True, last
 
 
 def main() -> None:
@@ -162,15 +182,9 @@ def main() -> None:
             break
         if not q:
             continue
-        if q.startswith("/"):
-            if not handle_command(q, chat, last, console):
-                break
-            continue
-        console.print()
-        answer = run_question(q, chat, console)
-        if answer is not None:
-            last = answer
-        console.print()
+        keep_going, last = dispatch(q, chat, last, console)
+        if not keep_going:
+            break
 
 
 if __name__ == "__main__":
