@@ -44,7 +44,27 @@ python ingest.py --rebuild    # wipe and re-index
 python chat.py                # ask questions
 ```
 
-Inside the chat: `/fuentes` shows the chunks used, `/fuentes N` shows chunk N in full, `/notas` lists every indexed note, `/reset` clears history, `/ayuda` lists commands, `/salir` exits.
+The indexed folder is always `VAULT_PATH` from `.env`.
+
+Inside the chat the answer streams in as Markdown, with a spinner while it searches (`Buscando en tus notas…`) and thinks (`Pensando…`), and the cited sources in a box below.
+
+| Command / key | What it does |
+|---|---|
+| `/fuentes` | all chunks used in the last answer |
+| `/fuentes N` | chunk N in full |
+| `/notas` | every indexed note, by folder |
+| `/limpiar` (alias `/reset`) · Ctrl+L | clear the screen and start a new conversation |
+| `/ayuda` | list commands |
+| `/salir` · Ctrl+D | exit |
+| Ctrl+C | stop the current answer (the chat keeps running) |
+| ↑ ↓ · Tab | question history (kept in `.chat_history`) · complete `/commands` |
+
+## Development
+
+```bash
+pip install -r requirements-dev.txt
+pytest                         # offline: Claude is faked, nothing is billed
+```
 
 ## Structure
 
@@ -54,7 +74,8 @@ Inside the chat: `/fuentes` shows the chunks used, `/fuentes N` shows chunk N in
 | `rag/loader.py` | Reads vault files → LlamaIndex `Document`s with metadata |
 | `rag/embeddings.py` | FastEmbed adapter for LlamaIndex |
 | `rag/index.py` | Chunking + incremental sync into ChromaDB |
-| `rag/engine.py` | Retrieval + Claude prompt with citations + chat history |
+| `rag/engine.py` | Retrieval + Claude prompt with citations + chat history; `ask_stream()` streams the answer |
+| `rag/terminal.py` | How the chat looks (rich): spinner, live Markdown, source boxes |
 | `ingest.py` / `chat.py` | CLI entry points |
 
 ## Tuning
