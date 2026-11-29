@@ -29,6 +29,13 @@ copy .env.example .env          # then set ANTHROPIC_API_KEY, VAULT_PATH, VAULT_
 
 Requires Python 3.10+. The first run downloads the embedding model (~220 MB).
 
+**Windows with Smart App Control:** if it fails with `ImportError: DLL load failed while importing _util_cy` (blocked by an Application Control policy), SQLAlchemy's compiled extension (imported by LlamaIndex) is being blocked. Reinstall it as pure Python inside the venv:
+
+```bash
+set DISABLE_SQLALCHEMY_CEXT=1
+pip install --force-reinstall --no-deps --no-binary sqlalchemy sqlalchemy
+```
+
 ## Usage
 
 ```bash
