@@ -19,6 +19,9 @@ EMBED_MODEL = os.getenv("EMBED_MODEL", "sentence-transformers/paraphrase-multili
 
 # LLM
 CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-haiku-5-5")
+# Cuánto razona Claude: low | medium | high | xhigh | max (más = mejor y más caro)
+CONDENSE_EFFORT = os.getenv("CONDENSE_EFFORT", "low")    # reescribir preguntas de seguimiento
+ANSWER_EFFORT = os.getenv("ANSWER_EFFORT", "medium")     # responder con las notas
 
 # Recuperación
 CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", "512"))
