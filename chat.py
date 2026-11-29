@@ -8,6 +8,7 @@ Comandos:  /fuentes     muestra los fragmentos usados en la última respuesta
            /salir       terminar
 """
 import os
+import re
 import sys
 
 import anthropic
@@ -17,10 +18,17 @@ from rag.engine import NotesChat, obsidian_link
 from rag.index import list_notes
 
 
-def print_sources(answer, verbose: bool = False) -> None:
+def cited(answer) -> set[int]:
+    """Números de fuente que Claude citó en la respuesta, ej. {1, 3}."""
+    return {int(i) for i in re.findall(r"\[(\d+)\]", answer.text) if 1 <= int(i) <= len(answer.sources)}
+
+
+def print_sources(answer, verbose: bool = False, only: set[int] | None = None) -> None:
     seen = set()
     print("\nFuentes:")
     for i, n in enumerate(answer.sources, 1):
+        if only is not None and i not in only:
+            continue
         meta = n.node.metadata
         src = meta.get("source", "?")
         page = f" p.{meta['page']}" if "page" in meta else ""
@@ -132,8 +140,12 @@ def main() -> None:
             print("\nNo se pudo conectar con la API. Revisa tu conexión.\n")
             continue
         print(f"\nIA › {last.text}")
-        if last.sources:
-            print_sources(last)
+        # Debajo de la respuesta solo las fuentes citadas; /fuentes muestra todas
+        used = cited(last)
+        if used:
+            print_sources(last, only=used)
+        if last.sources and len(used) < len(last.sources):
+            print(f"\n  ({len(last.sources)} fragmentos consultados · /fuentes para verlos todos)")
         print()
 
 
