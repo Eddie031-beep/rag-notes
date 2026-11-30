@@ -6,7 +6,7 @@
 
 A chatbot that answers from **your own material** (Obsidian vault, notes, PDFs) instead of giving generic answers, with sources for every claim.
 
-<!-- Demo: graba el chat (ej. con ScreenToGif), guárdalo como docs/demo.gif y cambia esta línea por: ![Demo](docs/demo.gif) -->
+![Demo](docs/demo.gif)
 
 **Stack:** Python · LlamaIndex (retrieval) · ChromaDB · Claude Haiku 5.5 via the official `anthropic` SDK · FastEmbed (local, free embeddings)
 
